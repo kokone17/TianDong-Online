@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { LANDMARK_POSITIONS } from './data/tiandongMapData';
+import { sampleTerrainHeight } from './terrain';
 
 function pseudoNoise(t: number, seed: number): number {
   const x = Math.sin(t * 12.9898 + seed * 78.233) * 43758.5453;
@@ -6,8 +8,8 @@ function pseudoNoise(t: number, seed: number): number {
 }
 
 export class CameraRig {
-  private currentPos = new THREE.Vector3(33, 14, 178);
-  private currentLook = new THREE.Vector3(33, 4.5, 136);
+  private currentPos = new THREE.Vector3(LANDMARK_POSITIONS.center_plaza[0], 24, LANDMARK_POSITIONS.center_plaza[1] + 50);
+  private currentLook = new THREE.Vector3(LANDMARK_POSITIONS.center_plaza[0], 13, LANDMARK_POSITIONS.center_plaza[1]);
   private yawOffset = 0;
   private pitchOffset = 0.22;
   private trauma = 0;
@@ -26,11 +28,13 @@ export class CameraRig {
 
   updateTitleOrbit(dt: number, camera: THREE.PerspectiveCamera): void {
     this.titleAngle += dt * 0.16;
-    const radius = 32;
-    const center = new THREE.Vector3(33, 4.6, 136);
+    const radius = 44;
+    const [cx, cz] = LANDMARK_POSITIONS.center_plaza;
+    const baseY = sampleTerrainHeight(cx, cz);
+    const center = new THREE.Vector3(cx, baseY + 6.5, cz);
     const desiredPos = new THREE.Vector3(
       center.x + Math.sin(this.titleAngle) * radius,
-      11.5 + Math.sin(this.titleAngle * 0.7) * 1.4,
+      baseY + 18 + Math.sin(this.titleAngle * 0.7) * 2.2,
       center.z + Math.cos(this.titleAngle) * radius,
     );
     camera.position.lerp(desiredPos, this.initialized ? Math.min(1, dt * 3) : 1);

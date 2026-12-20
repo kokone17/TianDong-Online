@@ -6,20 +6,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const SCRATCH = 'C:/Users/ZnCu/.gemini/antigravity/brain/cd0945fe-f199-430e-89d3-7319f640b7db/scratch';
 
+// Enlarged ~1:4.2 real-world scale (~3x area vs earlier 1:7 MVP)
 const ORIGIN_LAT = 23.606;
 const ORIGIN_LON = 107.1245;
-const SCALE_X = 14570; // ~1:7 compression E-W
-const SCALE_Z = 15876; // ~1:7 compression N-S
+const SCALE_X = 24280;
+const SCALE_Z = 26460;
+
+function round1(v) {
+  return Math.round(v * 10) / 10;
+}
 
 function proj(lat, lon) {
   return [
     round1((lon - ORIGIN_LON) * SCALE_X),
     round1(-(lat - ORIGIN_LAT) * SCALE_Z),
   ];
-}
-
-function round1(v) {
-  return Math.round(v * 10) / 10;
 }
 
 function loadJson(file) {
@@ -31,7 +32,6 @@ const osmMain = loadJson(path.join(SCRATCH, 'osm_tiandong.json'));
 const osmSouth = loadJson(path.join(SCRATCH, 'osm_south.json'));
 const dem = loadJson(path.join(SCRATCH, 'dem_tiandong.json'));
 
-// Merge OSM elements deduplicated by type:id
 const nodeMap = new Map();
 const wayMap = new Map();
 for (const src of [osmMain, osmSouth]) {
@@ -41,68 +41,61 @@ for (const src of [osmMain, osmSouth]) {
   }
 }
 
-// Map bounds in game XZ (tight around main urban area + northern 金芒大道 corridor + southern G80 toll boundary)
-const MAP_MIN_X = -265;
-const MAP_MAX_X = 315;
-const MAP_MIN_Z = -655;
-const MAP_MAX_Z = 472;
+// Projected hero landmark coordinates (single source of truth)
+const LANDMARK_POSITIONS = {
+  center_plaza: proj(23.59742, 107.12679),     // 中心广场
+  gov: proj(23.59947, 107.12126),              // 田东县人民政府
+  lawn_park: proj(23.59448, 107.12623),        // 草坪公园
+  commercial_hub: proj(23.6025, 107.1242),     // 田东商都·百通世界·金穗市场中心
+  shangdu: proj(23.60217, 107.12423),          // 田东商都
+  baitong: proj(23.60191, 107.12616),          // 百通世界
+  jinsui_market: proj(23.6048, 107.12286),     // 金穗市场
+  jingzheng_academy: proj(23.60233, 107.11501),// 经正书院
+  nanhua_park: proj(23.60261, 107.11718),      // 南华公园
+  tiandong_high: proj(23.60519, 107.11512),    // 田东高级中学
+  tiandong_hospital: proj(23.59499, 107.12097),// 田东县人民医院
+  pingma_pier: [-238, 293],                    // 右江平马码头（SW河弯）
+  bus_station: proj(23.61864, 107.1256),       // 田东汽车客运站
+  bbq_city: proj(23.62082, 107.12609),         // 烧烤城
+  old_station: proj(23.6295, 107.12525),       // 田东旧火车站（仅留建筑，不铺铁轨）
+  tiandong_north: [344, -955],                 // 田东北站（金芒大道北端，简洁周边）
+  g80_toll: proj(23.57823, 107.1366),          // G80 广昆高速·田东收费站（最南边界）
+  maanshan: proj(23.60697, 107.14162),         // 马鞍山（仅保留自然山体，不建亭）
+};
 
-// Real key excluded zones (user requested skipping: 英雄公园, 油矿生活区, and keeping 田东北站 surroundings minimal)
+const MAP_MIN_X = -460;
+const MAP_MAX_X = 540;
+const MAP_MIN_Z = -1040;
+const MAP_MAX_Z = 795;
+
+// Excluded districts per user requirements (英雄公园, 油矿生活区, 石化园区, 马鞍山坡面)
 const EXCLUDE_CIRCLES = [
-  { name: '英雄公园', x: -179, z: 9, r: 28 },
-  { name: '田东油矿生活区1', x: -27, z: -46, r: 30 },
-  { name: '田东油矿生活区2', x: -53, z: -49, r: 24 },
-  { name: '广西采油厂生活区', x: 4, z: -119, r: 24 },
-  { name: '石油二公司生活区', x: -101, z: -102, r: 24 },
-  { name: '田东石化工业园区', x: -124, z: -286, r: 55 },
-  { name: '马鞍山', x: 249, z: -15, r: 58 },
+  { x: proj(23.60542, 107.11222)[0], z: proj(23.60542, 107.11222)[1], r: 52 }, // 英雄公园
+  { x: proj(23.60891, 107.12265)[0], z: proj(23.60891, 107.12265)[1], r: 52 }, // 油矿生活区
+  { x: proj(23.61349, 107.12478)[0], z: proj(23.61349, 107.12478)[1], r: 46 }, // 采油厂生活区
+  { x: proj(23.61241, 107.11757)[0], z: proj(23.61241, 107.11757)[1], r: 46 }, // 石油二公司
+  { x: proj(23.62402, 107.11598)[0], z: proj(23.62402, 107.11598)[1], r: 95 }, // 石化工业园
+  { x: LANDMARK_POSITIONS.maanshan[0], z: LANDMARK_POSITIONS.maanshan[1], r: 105 }, // 马鞍山
 ];
 
-// Landmark clear zones so generated urban blocks never overlap hero landmarks
 const LANDMARK_CLEAR = [
-  { x: 33, z: 136, r: 30 },   // 中心广场
-  { x: -47, z: 104, r: 22 },  // 田东县政府
-  { x: 25, z: 183, r: 24 },   // 草坪公园
-  { x: -4, z: 61, r: 22 },    // 田东商都
-  { x: 24, z: 65, r: 19 },    // 百通世界
-  { x: -24, z: 19, r: 20 },   // 金穗市场
-  { x: 22, z: 102, r: 14 },   // 广场街
-  { x: -138, z: 58, r: 28 },  // 经正书院
-  { x: -107, z: 54, r: 20 },  // 南华公园
-  { x: -137, z: 13, r: 26 },  // 田东中学
-  { x: -51, z: 175, r: 28 },  // 田东县人民医院
-  { x: -136, z: 176, r: 20 }, // 平马码头
-  { x: 23, z: -235, r: 24 },  // 烧烤城
-  { x: 16, z: -201, r: 22 },  // 田东汽车客运站
-  { x: 11, z: -381, r: 34 },  // 田东旧火车站（货运）
-  { x: 204, z: -585, r: 65 }, // 田东北站（高铁站 + 站前广场）
-  { x: 176, z: 441, r: 34 },  // G80 田东收费站
+  { p: LANDMARK_POSITIONS.center_plaza, r: 44 },
+  { p: LANDMARK_POSITIONS.gov, r: 34 },
+  { p: LANDMARK_POSITIONS.lawn_park, r: 36 },
+  { p: LANDMARK_POSITIONS.shangdu, r: 30 },
+  { p: LANDMARK_POSITIONS.baitong, r: 28 },
+  { p: LANDMARK_POSITIONS.jinsui_market, r: 30 },
+  { p: LANDMARK_POSITIONS.jingzheng_academy, r: 38 },
+  { p: LANDMARK_POSITIONS.nanhua_park, r: 30 },
+  { p: LANDMARK_POSITIONS.tiandong_high, r: 44 },
+  { p: LANDMARK_POSITIONS.tiandong_hospital, r: 38 },
+  { p: LANDMARK_POSITIONS.pingma_pier, r: 28 },
+  { p: LANDMARK_POSITIONS.bus_station, r: 34 },
+  { p: LANDMARK_POSITIONS.bbq_city, r: 36 },
+  { p: LANDMARK_POSITIONS.old_station, r: 44 },
+  { p: LANDMARK_POSITIONS.tiandong_north, r: 105 },
+  { p: LANDMARK_POSITIONS.g80_toll, r: 48 },
 ];
-
-// Simplify polyline with minimum segment spacing
-function simplifyPoints(pts, minDist = 8) {
-  if (pts.length <= 2) return pts;
-  const out = [pts[0]];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const prev = out[out.length - 1];
-    const [x, z] = pts[i];
-    if (Math.hypot(x - prev[0], z - prev[1]) >= minDist) {
-      out.push(pts[i]);
-    }
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
-}
-
-function clipPolyline(pts) {
-  const out = [];
-  for (const [x, z] of pts) {
-    if (x >= MAP_MIN_X - 25 && x <= MAP_MAX_X + 25 && z >= -585 && z <= MAP_MAX_Z + 18) {
-      out.push([x, z]);
-    }
-  }
-  return out;
-}
 
 function distToSegSq(px, pz, x1, z1, x2, z2) {
   const dx = x2 - x1;
@@ -122,194 +115,223 @@ function distToPoly(px, pz, pts) {
   return Math.sqrt(best);
 }
 
-// ── 1. Extract real Youjiang River centerline ────────────────────────
-let riverRaw = [];
-for (const w of wayMap.values()) {
-  if (w.tags && w.tags.waterway === 'river' && w.tags.name === '右江') {
-    const pts = w.nodes
-      .map((id) => nodeMap.get(id))
-      .filter(Boolean)
-      .map((n) => proj(n.lat, n.lon))
-      .filter(([x, z]) => x >= -320 && x <= 380 && z >= 80 && z <= 460);
-    if (pts.length > riverRaw.length) riverRaw = pts;
+// Resample polyline to uniform max segment length so ribbons follow hills smoothly with zero poke-through
+function resamplePolyline(pts, maxStep = 9) {
+  if (pts.length < 2) return pts;
+  const out = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[i + 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 1.2) continue;
+    const steps = Math.max(1, Math.ceil(len / maxStep));
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      out.push([round1(x1 + (x2 - x1) * t), round1(z1 + (z2 - z1) * t)]);
+    }
   }
+  return out;
 }
-// Ensure river covers cleanly west-to-east across the southern edge
-riverRaw.sort((a, b) => a[0] - b[0]);
-const riverFiltered = [];
-for (const pt of riverRaw) {
-  if (!riverFiltered.length) {
-    riverFiltered.push(pt);
-    continue;
+
+// Simplify noisy closely-spaced OSM points before resampling
+function cleanPolyline(pts, minDist = 6) {
+  if (pts.length <= 2) return pts;
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = out[out.length - 1];
+    if (Math.hypot(pts[i][0] - prev[0], pts[i][1] - prev[1]) >= minDist) {
+      out.push(pts[i]);
+    }
   }
-  const prev = riverFiltered[riverFiltered.length - 1];
-  // Avoid huge north-south backtracking glitches when sorting by x
-  if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 14 && pt[1] > 105 && pt[1] < 430) {
-    riverFiltered.push(pt);
+  const last = pts[pts.length - 1];
+  const prev = out[out.length - 1];
+  if (Math.hypot(last[0] - prev[0], last[1] - prev[1]) >= 2) {
+    out.push(last);
   }
+  return out;
 }
-// Use exact ordered OSM river curve near Pingma Town (north-south bend on west, then east past G80 bridge)
-const realRiverOrdered = [];
+
+// ── 1. Extract Real Youjiang River Centerline ────────────────────────
+const riverRaw = [];
 for (const w of wayMap.values()) {
   if (w.tags && w.tags.waterway === 'river' && w.tags.name === '右江') {
     for (const id of w.nodes) {
       const n = nodeMap.get(id);
       if (!n) continue;
       if (n.lat >= 23.578 && n.lat <= 23.602 && n.lon >= 107.103 && n.lon <= 107.152) {
-        realRiverOrdered.push(proj(n.lat, n.lon));
+        riverRaw.push(proj(n.lat, n.lon));
       }
     }
     break;
   }
 }
-// Extend cleanly to west & east edges of map
-const RIVER_POINTS = simplifyPoints(realRiverOrdered.length >= 6 ? realRiverOrdered : riverFiltered, 12);
+const RIVER_POINTS = resamplePolyline(cleanPolyline(riverRaw, 18), 26);
 if (RIVER_POINTS.length > 0) {
   const first = RIVER_POINTS[0];
   const last = RIVER_POINTS[RIVER_POINTS.length - 1];
-  if (first[0] > MAP_MIN_X - 40) RIVER_POINTS.unshift([MAP_MIN_X - 40, first[1] + 15]);
-  if (last[0] < MAP_MAX_X + 60) RIVER_POINTS.push([MAP_MAX_X + 60, last[1] + 4]);
+  if (first[0] > MAP_MIN_X - 70) RIVER_POINTS.unshift([MAP_MIN_X - 70, first[1] + 25]);
+  if (last[0] < MAP_MAX_X + 90) RIVER_POINTS.push([MAP_MAX_X + 90, last[1] + 6]);
 }
 
-// ── 2. Extract real 南昆线 railway passing 田东旧火车站（货运站） ────
-const railPaths = [];
-for (const w of wayMap.values()) {
-  if (w.tags && w.tags.railway === 'rail' && w.tags.name && w.tags.name.includes('南昆')) {
-    const pts = w.nodes
-      .map((id) => nodeMap.get(id))
-      .filter(Boolean)
-      .map((n) => proj(n.lat, n.lon))
-      .filter(([x, z]) => x >= MAP_MIN_X - 60 && x <= MAP_MAX_X + 60 && z >= -460 && z <= -320);
-    if (pts.length >= 2) {
-      railPaths.push(simplifyPoints(pts, 12));
-    }
-  }
-}
-const RAILWAY_POINTS = railPaths.length
-  ? railPaths.sort((a, b) => b.length - a.length)[0]
-  : [[-260, -384], [11, -383], [290, -386]];
+// ── 2. Extract Clean, Deduplicated OSM Roads (NO railway!) ───────────
+const TIER_RANK = { trunk: 5, primary: 4, secondary: 3, tertiary: 2, residential: 1 };
+const TIER_WIDTH = { trunk: 15, primary: 13, secondary: 10.5, tertiary: 8, residential: 6.2 };
+const ALLOW_TIERS = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential']);
 
-// ── 3. Extract real OSM Road Network ─────────────────────────────────
-const TIER_WIDTH = {
-  motorway: 14,
-  trunk: 12,
-  primary: 11,
-  secondary: 9,
-  tertiary: 6.5,
-  residential: 5,
+// Clean continuous spine for 金芒大道 → 田东北站 (replaces fragmented dual-carriageway OSM bits)
+const JINMANG_SPINE = {
+  name: '金芒大道',
+  tier: 'primary',
+  width: 14,
+  points: resamplePolyline(
+    [
+      LANDMARK_POSITIONS.g80_toll,
+      [285, 680],
+      [274, 590],
+      [256, 480],
+      [246, 350],
+      [248, 220],
+      [272, 95],
+      [312, -65],
+      [345, -230],
+      [356, -440],
+      [356, -660],
+      [348, -820],
+      [344, -918],
+    ],
+    10,
+  ),
 };
 
-const ALLOW_TIERS = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential']);
-const roads = [];
-const seenSegKeys = new Set();
-
+const rawCandidates = [];
 for (const w of wayMap.values()) {
   if (!w.tags || !w.tags.highway) continue;
   const hw = w.tags.highway;
   if (!ALLOW_TIERS.has(hw)) continue;
-  const name = w.tags.name || '';
+  const name = (w.tags.name || '').trim();
   if (hw === 'residential' && !name) continue;
   if (name.includes('石油') || name.includes('油矿')) continue;
-  // Exclude distant southern highway bridges beyond G80 toll boundary
-  const ptsRaw = w.nodes
-    .map((id) => nodeMap.get(id))
-    .filter(Boolean)
-    .map((n) => proj(n.lat, n.lon));
-  const clipped = clipPolyline(ptsRaw);
-  if (clipped.length < 2) continue;
+  // Skip OSM 金芒大道 / 北站大道 fragments because JINMANG_SPINE provides one clean, non-overlapping avenue
+  if (name.includes('金芒') || name.includes('北站大道')) continue;
 
-  // Keep roads inside core town or 金芒大道/北站大道 north corridor
-  const mid = clipped[Math.floor(clipped.length / 2)];
-  const inNorthCorridor = name.includes('金芒') || name.includes('北站') || name.includes('锦江');
-  if (mid[1] < -405 && !inNorthCorridor) continue;
-  // Keep only south up to G80 toll gate
-  if (mid[1] > 456 && !name.includes('金芒')) continue;
-
-  // Filter short unnamed stubs
-  const simp = simplifyPoints(clipped, hw === 'primary' || hw === 'trunk' ? 10 : 8);
-  let len = 0;
-  for (let i = 0; i < simp.length - 1; i++) {
-    len += Math.hypot(simp[i + 1][0] - simp[i][0], simp[i + 1][1] - simp[i][1]);
+  const pts = [];
+  for (const id of w.nodes) {
+    const n = nodeMap.get(id);
+    if (!n) continue;
+    const [x, z] = proj(n.lat, n.lon);
+    if (x >= MAP_MIN_X - 20 && x <= MAP_MAX_X + 20 && z >= -680 && z <= 730) {
+      pts.push([x, z]);
+    }
   }
-  if (!name && len < 35) continue;
-  if (len < 16) continue;
+  const cleaned = cleanPolyline(pts, 7);
+  if (cleaned.length < 2) continue;
 
-  // Deduplicate parallel dual-carriageway segments that are virtually overlapping
-  const segKey = `${name}|${Math.round(simp[0][0] / 8)},${Math.round(simp[0][1] / 8)}|${Math.round(simp[simp.length - 1][0] / 8)},${Math.round(simp[simp.length - 1][1] / 8)}`;
-  const segKeyRev = `${name}|${Math.round(simp[simp.length - 1][0] / 8)},${Math.round(simp[simp.length - 1][1] / 8)}|${Math.round(simp[0][0] / 8)},${Math.round(simp[0][1] / 8)}`;
-  if (seenSegKeys.has(segKey) || seenSegKeys.has(segKeyRev)) continue;
-  seenSegKeys.add(segKey);
+  let len = 0;
+  for (let i = 0; i < cleaned.length - 1; i++) {
+    len += Math.hypot(cleaned[i + 1][0] - cleaned[i][0], cleaned[i + 1][1] - cleaned[i][1]);
+  }
+  if (!name && len < 60) continue;
+  if (len < 28) continue;
 
-  roads.push({
+  // Keep roads inside core urban area (skip far-north/east rural stubs)
+  const mid = cleaned[Math.floor(cleaned.length / 2)];
+  if (mid[1] < -665) continue;
+  if (mid[1] > 730) continue;
+  // Skip any road fragment that runs straight through Youjiang River without bridge
+  if (distToPoly(mid[0], mid[1], RIVER_POINTS) < 22) continue;
+
+  rawCandidates.push({
     name: name || '街区道路',
     tier: hw,
-    width: TIER_WIDTH[hw] ?? 6,
-    points: simp,
+    rank: TIER_RANK[hw],
+    width: TIER_WIDTH[hw],
+    points: cleaned,
+    len,
   });
 }
 
-// Append clean dedicated 金芒大道 / 北站大道 extension straight up to 田东北站（高铁站）
-roads.push({
-  name: '金芒大道（北站连接线）',
-  tier: 'primary',
-  width: 12,
-  points: [
-    [176, 441],
-    [164, 385],
-    [152, 320],
-    [148, 250],
-    [147, 150],
-    [162, 60],
-    [186, -40],
-    [206, -138],
-    [214, -270],
-    [214, -405],
-    [208, -510],
-    [204, -562],
-  ],
-});
+// Sort highest tier & longest first so deduplication keeps the primary clean centerline
+rawCandidates.sort((a, b) => b.rank - a.rank || b.len - a.len);
 
-// Add short connector road from 田东旧火车站/横山大道 east to 金芒大道
-roads.push({
-  name: '站前大道（连接线）',
-  tier: 'secondary',
-  width: 9,
-  points: [
-    [11, -365],
-    [95, -368],
-    [214, -372],
-  ],
-});
+const roads = [
+  JINMANG_SPINE,
+  {
+    name: 'G80 广昆高速',
+    tier: 'trunk',
+    width: 18,
+    points: resamplePolyline(
+      [
+        [MAP_MIN_X + 10, 768],
+        [60, 766],
+        [LANDMARK_POSITIONS.g80_toll[0], 766],
+        [MAP_MAX_X - 10, 766],
+      ],
+      14,
+    ),
+  },
+  {
+    name: '站前连接路',
+    tier: 'secondary',
+    width: 10.5,
+    points: resamplePolyline(
+      [
+        [LANDMARK_POSITIONS.old_station[0], LANDMARK_POSITIONS.old_station[1] + 22],
+        [170, LANDMARK_POSITIONS.old_station[1] + 18],
+        [356, LANDMARK_POSITIONS.old_station[1] + 12],
+      ],
+      10,
+    ),
+  },
+  {
+    name: '滨江路（码头支线）',
+    tier: 'tertiary',
+    width: 8,
+    points: resamplePolyline(
+      [
+        [LANDMARK_POSITIONS.tiandong_hospital[0] + 14, LANDMARK_POSITIONS.tiandong_hospital[1] + 2],
+        [-152, 295],
+        [-224, 293],
+      ],
+      9,
+    ),
+  },
+];
 
-// Add crisp southern boundary G80 广昆高速 viaduct running E-W just south of 田东收费站
-roads.push({
-  name: 'G80 广昆高速',
-  tier: 'trunk',
-  width: 16,
-  points: [
-    [-250, 464],
-    [40, 462],
-    [176, 462],
-    [305, 462],
-  ],
-});
+// Deduplicate overlapping dual-carriageway OSM ways (e.g., split eastbound/westbound lanes < 16m apart)
+function isOverlappingExisting(pts) {
+  const samples = [
+    pts[0],
+    pts[Math.floor(pts.length * 0.33)],
+    pts[Math.floor(pts.length * 0.66)],
+    pts[pts.length - 1],
+  ];
+  for (const ex of roads) {
+    let closeCount = 0;
+    for (const s of samples) {
+      if (distToPoly(s[0], s[1], ex.points) < 15.5) closeCount++;
+    }
+    if (closeCount >= 3) return true;
+  }
+  return false;
+}
 
-// Add connector from 庆平路/县人民医院 west to 平马码头
-roads.push({
-  name: '滨江步道',
-  tier: 'tertiary',
-  width: 6,
-  points: [
-    [-51, 178],
-    [-92, 180],
-    [-136, 176],
-  ],
-});
+for (const cand of rawCandidates) {
+  if (isOverlappingExisting(cand.points)) continue;
+  roads.push({
+    name: cand.name,
+    tier: cand.tier,
+    width: cand.width,
+    points: resamplePolyline(cand.points, 9),
+  });
+}
 
-// ── 4. Build Real DEM-based Terrain Height Grid ──────────────────────
-const GRID_COLS = 36;
-const GRID_ROWS = 48;
-const BASE_ELEV = 117.5; // Pingma town river terrace reference (m)
+// Sort lowest tier first -> highest tier last so major avenues cleanly sit above minor side streets
+roads.sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
+
+// ── 3. Build Real Undulating DEM Terrain Grid (52 × 68, NOT flat!) ───
+const GRID_COLS = 52;
+const GRID_ROWS = 68;
+const WATER_REF_DEM = 103.0; // Real meters corresponding to Y = 0 river water level
 
 function sampleRawDem(lat, lon) {
   const { cols, rows, minLat, maxLat, minLon, maxLon, rowsData } = dem;
@@ -323,16 +345,14 @@ function sampleRawDem(lat, lon) {
   const z1 = Math.min(rows - 1, z0 + 1);
   const tx = fx - x0;
   const tz = fz - z0;
-  const h00 = rowsData[z0][x0] ?? BASE_ELEV;
-  const h10 = rowsData[z0][x1] ?? BASE_ELEV;
-  const h01 = rowsData[z1][x0] ?? BASE_ELEV;
-  const h11 = rowsData[z1][x1] ?? BASE_ELEV;
-  const h0 = h00 * (1 - tx) + h10 * tx;
-  const h1 = h01 * (1 - tx) + h11 * tx;
-  return h0 * (1 - tz) + h1 * tz;
+  const h00 = rowsData[z0][x0] ?? 115;
+  const h10 = rowsData[z0][x1] ?? 115;
+  const h01 = rowsData[z1][x0] ?? 115;
+  const h11 = rowsData[z1][x1] ?? 115;
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 }
 
-const heights = [];
+let heights = new Float32Array(GRID_COLS * GRID_ROWS);
 for (let r = 0; r < GRID_ROWS; r++) {
   const z = MAP_MIN_Z + (MAP_MAX_Z - MAP_MIN_Z) * (r / (GRID_ROWS - 1));
   const lat = ORIGIN_LAT - z / SCALE_Z;
@@ -340,67 +360,99 @@ for (let r = 0; r < GRID_ROWS; r++) {
     const x = MAP_MIN_X + (MAP_MAX_X - MAP_MIN_X) * (c / (GRID_COLS - 1));
     const lon = ORIGIN_LON + x / SCALE_X;
 
-    let h = 0;
-    // Only use real DEM variance where not flat north high-speed extension
-    if (z > -425) {
-      const raw = sampleRawDem(Math.max(23.574, Math.min(23.635, lat)), Math.max(107.105, Math.min(107.147, lon)));
-      // Keep town core gently undulating (0..2.2m) and hills (马鞍山 etc.) dramatic up to ~17m
-      const diff = raw - BASE_ELEV;
-      if (diff > 6) {
-        h = 2.0 + Math.min(16, (diff - 6) * 0.42);
-      } else if (diff > 0) {
-        h = Math.min(1.8, diff * 0.22);
+    let h = 4.5;
+    if (z > -720) {
+      const clampedLat = Math.max(23.574, Math.min(23.635, lat));
+      const clampedLon = Math.max(107.105, Math.min(107.147, lon));
+      const raw = sampleRawDem(clampedLat, clampedLon);
+      const diff = raw - WATER_REF_DEM;
+      // Preserve real county-town rolling hills (~4m..16m) AND dramatic 马鞍山 (~35m..48m)!
+      if (diff <= 0) {
+        h = Math.max(0.6, 1.0 + diff * 0.15);
+      } else if (diff <= 27) {
+        h = 1.0 + diff * 0.62;
       } else {
-        h = Math.max(-0.5, diff * 0.08);
+        h = 1.0 + 27 * 0.62 + Math.min(34, (diff - 27) * 0.72);
       }
     } else {
-      // Gentle flat north corridor leading to 田东北站
-      h = 0.2;
+      // Gentle rolling rise along northern 金芒大道 toward 田东北站
+      const t = Math.min(1, (-720 - z) / 280);
+      h = 9.5 + Math.sin(x * 0.012) * 1.4 - t * 1.8;
     }
 
-    // Add gentle authentic rise for eastern 马鞍山 (natural slope only, no pavilion)
-    const dMaAn = Math.hypot(x - 252, z - (-12));
-    if (dMaAn < 70) {
-      const t = 1 - dMaAn / 70;
-      h = Math.max(h, t * t * 18.5);
+    // Accentuate eastern 马鞍山 natural mountain silhouette (no pavilion)
+    const dMa = Math.hypot(x - LANDMARK_POSITIONS.maanshan[0], z - LANDMARK_POSITIONS.maanshan[1]);
+    if (dMa < 120) {
+      const t = 1 - dMa / 120;
+      h = Math.max(h, 8 + t * t * 34);
     }
 
-    // Gently flatten town civic core & landmark pads so buildings sit crisply
-    for (const lm of LANDMARK_CLEAR) {
-      const d = Math.hypot(x - lm.x, z - lm.z);
-      if (d < lm.r + 12) {
-        const blend = d < lm.r ? 1 : 1 - (d - lm.r) / 12;
-        h = h * (1 - blend * 0.92);
-      }
-    }
-
-    // Flatten major road corridors softly
-    for (const road of roads) {
-      if (road.tier === 'trunk' || road.tier === 'primary' || road.tier === 'secondary') {
-        const dr = distToPoly(x, z, road.points);
-        if (dr < road.width + 6) {
-          const blend = dr < road.width ? 1 : 1 - (dr - road.width) / 6;
-          h = Math.min(h, Math.max(0, h * (1 - blend * 0.8)));
-        }
-      }
-    }
-
-    // Carve Youjiang River channel clearly below water surface (Y = -1.55)
-    const dRiver = distToPoly(x, z, RIVER_POINTS);
-    if (dRiver < 28) {
-      if (dRiver < 16) {
-        h = -2.8;
-      } else {
-        const t = (dRiver - 16) / 12;
-        h = -2.8 * (1 - t) + h * t;
-      }
-    }
-
-    heights.push(round1(h));
+    heights[r * GRID_COLS + c] = h;
   }
 }
 
-// ── 5. Generate Street-Aligned Urban Buildings along Real Streets ────
+// 2-pass gentle 3x3 Gaussian blur so rolling urban hills are smooth and fun to ride on e-bikes
+for (let pass = 0; pass < 2; pass++) {
+  const next = new Float32Array(heights.length);
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      let sum = 0;
+      let wSum = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const rr = Math.max(0, Math.min(GRID_ROWS - 1, r + dr));
+          const cc = Math.max(0, Math.min(GRID_COLS - 1, c + dc));
+          const w = dr === 0 && dc === 0 ? 4 : dr === 0 || dc === 0 ? 2 : 1;
+          sum += heights[rr * GRID_COLS + cc] * w;
+          wSum += w;
+        }
+      }
+      next[r * GRID_COLS + c] = sum / wSum;
+    }
+  }
+  heights = next;
+}
+
+// Carve Youjiang River channel smoothly below WATER_LEVEL = 0.0
+for (let r = 0; r < GRID_ROWS; r++) {
+  const z = MAP_MIN_Z + (MAP_MAX_Z - MAP_MIN_Z) * (r / (GRID_ROWS - 1));
+  for (let c = 0; c < GRID_COLS; c++) {
+    const x = MAP_MIN_X + (MAP_MAX_X - MAP_MIN_X) * (c / (GRID_COLS - 1));
+    const dRiver = distToPoly(x, z, RIVER_POINTS);
+    if (dRiver < 48) {
+      const cur = heights[r * GRID_COLS + c];
+      if (dRiver < 24) {
+        heights[r * GRID_COLS + c] = -2.8;
+      } else {
+        const t = (dRiver - 24) / 24;
+        const smooth = t * t * (3 - 2 * t);
+        heights[r * GRID_COLS + c] = -2.8 * (1 - smooth) + cur * smooth;
+      }
+    }
+  }
+}
+
+const heightsOut = Array.from(heights, (v) => round1(v));
+
+function sampleGrid(x, z) {
+  const u = Math.max(0, Math.min(1, (x - MAP_MIN_X) / (MAP_MAX_X - MAP_MIN_X)));
+  const v = Math.max(0, Math.min(1, (z - MAP_MIN_Z) / (MAP_MAX_Z - MAP_MIN_Z)));
+  const fx = u * (GRID_COLS - 1);
+  const fz = v * (GRID_ROWS - 1);
+  const x0 = Math.floor(fx);
+  const z0 = Math.floor(fz);
+  const x1 = Math.min(GRID_COLS - 1, x0 + 1);
+  const z1 = Math.min(GRID_ROWS - 1, z0 + 1);
+  const tx = fx - x0;
+  const tz = fz - z0;
+  const h00 = heightsOut[z0 * GRID_COLS + x0];
+  const h10 = heightsOut[z0 * GRID_COLS + x1];
+  const h01 = heightsOut[z1 * GRID_COLS + x0];
+  const h11 = heightsOut[z1 * GRID_COLS + x1];
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+}
+
+// ── 4. Generate Street-Aligned Multi-Style Urban Buildings (0 Road Overlap!) ─
 function seededRandom(seed) {
   let s = seed >>> 0;
   return () => {
@@ -408,117 +460,143 @@ function seededRandom(seed) {
     return s / 4294967296;
   };
 }
-const rng = seededRandom(20261220);
+const rng = seededRandom(20261221);
+
+const SHOP_NAMES = [
+  '黄记卷筒粉', '庆平老友粉', '桂西酸嘢', '桂七鲜芒行', '平马百货',
+  '田东茶楼', '电驴专卖', '平马大药房', '五金机电', '老街理发',
+  '芒果干特产', '东宁宾馆', '金芒数码', '生榨米粉', '平马便利',
+  '壮乡牛杂', '田东鞋城', '鲜果批发',
+];
 
 const buildings = [];
-const MIN_BLDG_SPACING = 11.5;
 
 function canPlaceBuilding(bx, bz, bw, bd) {
-  // Stay inside urban core (keep northern 金芒大道 corridor & 田东北站 clean/open!)
-  if (bx < -220 || bx > 240 || bz < -395 || bz > 340) return false;
-  // Exclude river & banks
-  if (distToPoly(bx, bz, RIVER_POINTS) < 30) return false;
-  // Exclude railway
-  if (distToPoly(bx, bz, RAILWAY_POINTS) < 16) return false;
-  // Exclude user-skipped districts & eastern mountain slope
+  // Keep inside urban core (leave 金芒大道 north corridor & 田东北站 clean/open)
+  if (bx < -360 || bx > 380 || bz < -640 || bz > 560) return false;
+  // Don't place on steep Ma'anshan mountain slopes (>20m) or inside river valley (<2m)
+  const bhGround = sampleGrid(bx, bz);
+  if (bhGround < 2.2 || bhGround > 21) return false;
+  // Exclude Youjiang River corridor generously
+  if (distToPoly(bx, bz, RIVER_POINTS) < 46) return false;
+  // Exclude user-skipped zones
   for (const ex of EXCLUDE_CIRCLES) {
     if (Math.hypot(bx - ex.x, bz - ex.z) < ex.r) return false;
   }
-  // Exclude landmark clear zones
+  // Exclude landmark hero zones
   for (const lm of LANDMARK_CLEAR) {
-    if (Math.hypot(bx - lm.x, bz - lm.z) < lm.r + Math.max(bw, bd) * 0.45) return false;
+    if (Math.hypot(bx - lm.p[0], bz - lm.p[1]) < lm.r + Math.max(bw, bd) * 0.5) return false;
   }
-  // Don't block any road
+  // Strict zero-clip clearance from EVERY road!
+  const halfDiag = Math.hypot(bw, bd) * 0.52;
   for (const r of roads) {
-    if (distToPoly(bx, bz, r.points) < r.width * 0.5 + Math.max(bw, bd) * 0.48 + 2.2) return false;
+    if (distToPoly(bx, bz, r.points) < r.width * 0.5 + halfDiag + 4.5) return false;
   }
-  // Keep clean spacing from other buildings
+  // Clean spacing between adjacent buildings
   for (const ob of buildings) {
-    if (Math.hypot(bx - ob[0], bz - ob[1]) < MIN_BLDG_SPACING) return false;
+    const minSep = Math.max(bw, bd) * 0.52 + Math.max(ob[2], ob[4]) * 0.52 + 3.2;
+    if (Math.hypot(bx - ob[0], bz - ob[1]) < minSep) return false;
   }
   return true;
 }
 
-const SHOP_NAMES = [
-  '田东卷筒粉', '庆平老友粉', '桂西酸嘢', '芒果驿站', '平马便利',
-  '壮乡茗茶', '电驴修配', '田东百货', '五金机电', '老街理发',
-  '鲜切桂七', '南华药房', '油城小吃', '东宁宾馆', '金芒数码',
-];
-
 for (const road of roads) {
   if (road.tier === 'trunk') continue;
-  // Keep 金芒大道 open north of 烧烤城 latitude
-  const isNorthJinmang = road.name.includes('金芒') || road.name.includes('北站');
-  const step = road.tier === 'primary' ? 20 : road.tier === 'secondary' ? 18 : 22;
+  const isJinmang = road.name.includes('金芒');
+  const step = road.tier === 'primary' ? 24 : road.tier === 'secondary' ? 22 : 24;
+
+  // Walk cumulative distance along resampled road
+  let accum = 0;
+  let nextSample = 12;
   for (let i = 0; i < road.points.length - 1; i++) {
     const [x1, z1] = road.points[i];
     const [x2, z2] = road.points[i + 1];
     const segLen = Math.hypot(x2 - x1, z2 - z1);
-    if (segLen < 12) continue;
+    if (segLen < 0.5) continue;
     const ux = (x2 - x1) / segLen;
     const uz = (z2 - z1) / segLen;
     const nx = -uz;
     const nz = ux;
     const yaw = Math.atan2(ux, uz);
 
-    for (let d = 8; d < segLen - 4; d += step) {
-      const px = x1 + ux * d;
-      const pz = z1 + uz * d;
-      if (isNorthJinmang && pz < -160) continue;
+    while (accum + segLen >= nextSample) {
+      const localD = nextSample - accum;
+      const px = x1 + ux * localD;
+      const pz = z1 + uz * localD;
+      nextSample += step;
+
+      if (isJinmang && (pz < -240 || pz > 420)) continue;
 
       for (const side of [-1, 1]) {
-        const bw = 7.5 + rng() * 5.0;
-        const bd = 7.0 + rng() * 4.5;
-        const offset = road.width * 0.5 + bd * 0.5 + 4.0;
+        // Choose realistic Guangxi architectural style by district
+        const distCenter = Math.hypot(px - LANDMARK_POSITIONS.center_plaza[0], pz - LANDMARK_POSITIONS.center_plaza[1]);
+        const isOldTown =
+          road.name.includes('庆平') ||
+          road.name.includes('人民') ||
+          road.name.includes('广场') ||
+          road.name.includes('南华') ||
+          px < -90;
+        const isNewDistrict =
+          road.name.includes('东宁') ||
+          road.name.includes('金芒') ||
+          road.name.includes('恩隆') ||
+          px > 120;
+
+        let style = 1; // 0=骑楼, 1=桂西铁皮坡顶自建民居, 2=现代县城商住高层
+        if (isOldTown) style = rng() < 0.58 ? 0 : 1;
+        else if (isNewDistrict) style = rng() < 0.6 ? 2 : 1;
+        else if (distCenter < 170) style = rng() < 0.45 ? 0 : rng() < 0.7 ? 2 : 1;
+        else style = rng() < 0.65 ? 1 : 2;
+
+        const bw = style === 2 ? 12 + rng() * 6 : style === 0 ? 10 + rng() * 5 : 8.5 + rng() * 4.5;
+        const bd = style === 2 ? 11 + rng() * 4.5 : 8.5 + rng() * 3.8;
+        const bh =
+          style === 2
+            ? 16 + rng() * 14
+            : style === 0
+              ? 8.5 + rng() * 4.5
+              : 9 + rng() * 7.5;
+
+        const halfDiag = Math.hypot(bw, bd) * 0.52;
+        const offset = road.width * 0.5 + halfDiag + 5.2;
         const bx = round1(px + nx * side * offset);
         const bz = round1(pz + nz * side * offset);
 
         if (!canPlaceBuilding(bx, bz, bw, bd)) continue;
 
-        // District-authentic building height & style
-        let style = 0; // 0 = arcade 骑楼, 1 = commercial modern, 2 = residential
-        let bh = 8 + rng() * 7;
-        if (Math.hypot(bx - 12, bz - 82) < 95) {
-          style = rng() < 0.55 ? 0 : 1; // 中心广场/广场街/商都
-          bh = style === 1 ? 12 + rng() * 11 : 7.5 + rng() * 4.5;
-        } else if (road.name.includes('东宁') || road.name.includes('金芒')) {
-          style = rng() < 0.65 ? 1 : 2;
-          bh = 10 + rng() * 10;
-        } else if (bx < -80) {
-          style = 0; // 老街骑楼风貌
-          bh = 6.5 + rng() * 5;
-        } else if (bx > 80) {
-          style = 2; // 城市春天/幸福广场住宅区
-          bh = 12 + rng() * 10;
-        }
-
         const labelIdx = Math.floor(rng() * SHOP_NAMES.length);
+        const colorIdx = Math.floor(rng() * 6);
         buildings.push([
           bx,
           bz,
           round1(bw),
           round1(bh),
           round1(bd),
-          Math.round(yaw * 100) / 100,
+          Math.round((side > 0 ? yaw + Math.PI / 2 : yaw - Math.PI / 2) * 100) / 100,
           style,
           labelIdx,
+          colorIdx,
         ]);
-
-        if (buildings.length >= 210) break;
+        if (buildings.length >= 265) break;
       }
-      if (buildings.length >= 210) break;
+      if (buildings.length >= 265) break;
     }
-    if (buildings.length >= 210) break;
+    accum += segLen;
+    if (buildings.length >= 265) break;
   }
-  if (buildings.length >= 210) break;
+  if (buildings.length >= 265) break;
 }
 
-// ── 6. Emit compact self-contained TypeScript module ─────────────────
+// Compute exact river crossing Z for 金芒大道右江大桥 along JINMANG_SPINE
+const bridgeCenterX = 282;
+const bridgeZMin = 638;
+const bridgeZMax = 724;
+
 const outPath = path.join(ROOT, 'src', 'game', 'data', 'tiandongMapData.ts');
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
 const content = `// Auto-generated by scripts/generate-tiandong-map.mjs from real OpenStreetMap + Open-Meteo DEM data.
-// Projection: ORIGIN=(23.6060, 107.1245), approx 1:7 scale (~1.1 km N-S playable urban map).
+// Scale: ~1:4.2 (~1000m E-W x ~1835m N-S playable rolling terrain). No railway tracks per user spec.
 
 export type RoadTier = 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'residential';
 
@@ -546,11 +624,29 @@ export const MAP_BOUNDS = {
   maxZ: ${MAP_MAX_Z},
 } as const;
 
+export const LANDMARK_POSITIONS = ${JSON.stringify(LANDMARK_POSITIONS)} as const;
+
+export const BRIDGE_CONFIG = {
+  centerX: ${bridgeCenterX},
+  halfWidth: 10.5,
+  minZ: ${bridgeZMin},
+  maxZ: ${bridgeZMax},
+  deckStartZ: ${bridgeZMin + 18},
+  deckEndZ: ${bridgeZMax - 18},
+  deckY: 6.2,
+} as const;
+
+export const PIER_CONFIG = {
+  minX: -268,
+  maxX: -214,
+  minZ: 284,
+  maxZ: 302,
+  deckY: 1.4,
+} as const;
+
 export const SHOP_LABELS = ${JSON.stringify(SHOP_NAMES)} as const;
 
 export const RIVER_POINTS: [number, number][] = ${JSON.stringify(RIVER_POINTS)};
-
-export const RAILWAY_POINTS: [number, number][] = ${JSON.stringify(RAILWAY_POINTS)};
 
 export const ROADS: RoadSegmentData[] = ${JSON.stringify(roads)};
 
@@ -561,21 +657,31 @@ export const TERRAIN_GRID: TerrainGridData = ${JSON.stringify({
   maxX: MAP_MAX_X,
   minZ: MAP_MIN_Z,
   maxZ: MAP_MAX_Z,
-  heights,
+  heights: heightsOut,
 })};
 
-// Tuple: [x, z, width, height, depth, yawRad, style(0=arcade,1=commercial,2=residential), labelIdx]
-export const URBAN_BUILDINGS: [number, number, number, number, number, number, number, number][] = ${JSON.stringify(buildings)};
+// Tuple: [x, z, width, height, depth, yawRad, style(0=骑楼,1=桂西坡顶自建房,2=现代高层), labelIdx, colorIdx]
+export const URBAN_BUILDINGS: [number, number, number, number, number, number, number, number, number][] = ${JSON.stringify(buildings)};
 `;
 
 fs.writeFileSync(outPath, content, 'utf8');
+
 console.log({
   outPath,
   sizeKB: (Buffer.byteLength(content, 'utf8') / 1024).toFixed(1),
   roads: roads.length,
   riverPts: RIVER_POINTS.length,
-  railPts: RAILWAY_POINTS.length,
   buildings: buildings.length,
-  minH: Math.min(...heights),
-  maxH: Math.max(...heights),
+  minH: Math.min(...heightsOut),
+  maxH: Math.max(...heightsOut),
+  landmarkHeights: {
+    center_plaza: round1(sampleGrid(...LANDMARK_POSITIONS.center_plaza)),
+    gov: round1(sampleGrid(...LANDMARK_POSITIONS.gov)),
+    shangdu: round1(sampleGrid(...LANDMARK_POSITIONS.shangdu)),
+    jingzheng: round1(sampleGrid(...LANDMARK_POSITIONS.jingzheng_academy)),
+    hospital: round1(sampleGrid(...LANDMARK_POSITIONS.tiandong_hospital)),
+    bbq_city: round1(sampleGrid(...LANDMARK_POSITIONS.bbq_city)),
+    old_station: round1(sampleGrid(...LANDMARK_POSITIONS.old_station)),
+    maanshan: round1(sampleGrid(...LANDMARK_POSITIONS.maanshan)),
+  },
 });

@@ -1,27 +1,10 @@
-import { RIVER_POINTS, ROADS, TERRAIN_GRID } from './data/tiandongMapData';
+import { BRIDGE_CONFIG, PIER_CONFIG, RIVER_POINTS, ROADS, TERRAIN_GRID } from './data/tiandongMapData';
 
-export const WATER_LEVEL = -1.55;
-export const RIVER_HALF_WIDTH = 17.5;
+export const WATER_LEVEL = 0.0;
+export const RIVER_HALF_WIDTH = 25;
 
-// 金芒大道右江大桥 (crosses real Youjiang River right north of G80 广昆高速 · 田东收费站)
-export const BRIDGE_BOUNDS = {
-  centerX: 169,
-  halfWidth: 8.5,
-  minZ: 378,
-  maxZ: 438,
-  deckStartZ: 392,
-  deckEndZ: 426,
-  deckY: 2.8,
-} as const;
-
-// 右江平马码头 (real SW river bend near 庆平路 / 县医院)
-export const PIER_BOUNDS = {
-  minX: -160,
-  maxX: -128,
-  minZ: 169,
-  maxZ: 183,
-  deckY: 0.55,
-} as const;
+export const BRIDGE_BOUNDS = BRIDGE_CONFIG;
+export const PIER_BOUNDS = PIER_CONFIG;
 
 export function distToSegmentSq(
   px: number,
@@ -66,23 +49,24 @@ export function sampleTerrainHeight(x: number, z: number): number {
   const h01 = heights[z1 * cols + x0];
   const h11 = heights[z1 * cols + x1];
 
-  const h0 = h00 * (1 - tx) + h10 * tx;
-  const h1 = h01 * (1 - tx) + h11 * tx;
-  return h0 * (1 - tz) + h1 * tz;
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 }
 
 export function getBridgeHeight(x: number, z: number): number | null {
   const b = BRIDGE_BOUNDS;
   if (Math.abs(x - b.centerX) <= b.halfWidth && z >= b.minZ && z <= b.maxZ) {
+    const northH = sampleTerrainHeight(b.centerX, b.minZ) + 0.45;
+    const southH = sampleTerrainHeight(b.centerX, b.maxZ) + 0.45;
+    const deckY = Math.max(b.deckY, Math.max(northH, southH) + 2.2);
     if (z < b.deckStartZ) {
       const t = (z - b.minZ) / (b.deckStartZ - b.minZ);
-      return t * b.deckY;
+      return northH + (deckY - northH) * t;
     }
     if (z > b.deckEndZ) {
       const t = (b.maxZ - z) / (b.maxZ - b.deckEndZ);
-      return t * b.deckY;
+      return southH + (deckY - southH) * t;
     }
-    return b.deckY;
+    return deckY;
   }
   return null;
 }
@@ -100,16 +84,26 @@ export function getGroundHeight(x: number, z: number): number {
   const bridgeH = getBridgeHeight(x, z);
   if (bridgeH !== null) return bridgeH;
   if (isOnPier(x, z)) return PIER_BOUNDS.deckY;
-  return sampleTerrainHeight(x, z);
+  return sampleTerrainHeight(x, z) + 0.35;
+}
+
+export function sampleTerrainSlopePitch(x: number, z: number, yaw: number): number {
+  const step = 2.0;
+  const fx = Math.sin(yaw) * step;
+  const fz = Math.cos(yaw) * step;
+  const hFront = getGroundHeight(x + fx, z + fz);
+  const hBack = getGroundHeight(x - fx, z - fz);
+  const slope = Math.atan2(hFront - hBack, step * 2);
+  return Math.max(-0.26, Math.min(0.26, -slope));
 }
 
 export function isInRiverWater(x: number, z: number): boolean {
   if (getBridgeHeight(x, z) !== null) return false;
   if (isOnPier(x, z)) return false;
-  return distToPolyline(x, z, RIVER_POINTS) < RIVER_HALF_WIDTH;
+  return distToPolyline(x, z, RIVER_POINTS) < RIVER_HALF_WIDTH && sampleTerrainHeight(x, z) < WATER_LEVEL + 0.25;
 }
 
-export function findNearestRoadName(x: number, z: number, maxDist = 18): string | null {
+export function findNearestRoadName(x: number, z: number, maxDist = 22): string | null {
   let bestDist = maxDist;
   let bestName: string | null = null;
   for (const road of ROADS) {

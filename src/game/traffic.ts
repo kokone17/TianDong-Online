@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SpeechBubble } from './types';
 import { createNpcMesh, createTrafficCarMesh } from './models';
-import { ROADS } from './data/tiandongMapData';
+import { LANDMARK_POSITIONS, ROADS } from './data/tiandongMapData';
 import { getGroundHeight } from './terrain';
 
 interface TrafficCar {
@@ -49,7 +49,7 @@ export class TrafficSystem {
 
   constructor(scene: THREE.Scene) {
     const carColors = [0xe63946, 0xf4a261, 0x2a9d8f, 0x457b9d, 0xf1f5f9, 0xffc83d];
-    const routeKeywords = ['金芒大道（北站连接线）', '东宁大道', '庆平路', '恩隆大道', '人民路', '横山大道'];
+    const routeKeywords = ['金芒大道', '东宁大道', '庆平路', '恩隆大道', '人民路', '横山大道'];
 
     let carIdx = 0;
     for (const kw of routeKeywords) {
@@ -75,21 +75,22 @@ export class TrafficSystem {
 
     // Strolling residents anchored at authentic TianDong landmarks
     const shirtColors = [0xff6b6b, 0x4ecdc4, 0xffd166, 0x5c8df6, 0xa8dadc, 0xf29f05, 0x90be6d];
+    const P = LANDMARK_POSITIONS;
     const anchors: Array<[number, number, number]> = [
-      [33, 146, 12],    // 中心广场
-      [25, 130, 10],    // 中心广场
-      [42, 138, 10],    // 中心广场
-      [22, 102, 10],    // 广场街
-      [-4, 48, 12],     // 田东商都
-      [-24, 24, 9],     // 金穗市场
-      [-138, 66, 10],   // 经正书院
-      [-107, 54, 10],   // 南华公园
-      [23, -235, 11],   // 烧烤城
-      [16, -190, 9],    // 汽车客运站
-      [-138, 176, 6],   // 平马码头
-      [-39, 172, 8],    // 县医院
-      [198, -568, 16],  // 田东北站站前广场
-      [212, -578, 14],  // 田东北站站前广场
+      [P.center_plaza[0], P.center_plaza[1] + 12, 16],
+      [P.center_plaza[0] - 14, P.center_plaza[1] - 8, 14],
+      [P.center_plaza[0] + 15, P.center_plaza[1] + 5, 14],
+      [P.gov[0], P.gov[1] + 16, 12],
+      [P.commercial_hub[0], P.commercial_hub[1], 16],
+      [P.jinsui_market[0], P.jinsui_market[1] + 12, 12],
+      [P.jingzheng_academy[0], P.jingzheng_academy[1] + 16, 14],
+      [P.nanhua_park[0], P.nanhua_park[1], 14],
+      [P.bbq_city[0], P.bbq_city[1], 14],
+      [P.bus_station[0], P.bus_station[1] + 16, 12],
+      [P.pingma_pier[0] + 10, P.pingma_pier[1], 8],
+      [P.tiandong_hospital[0] + 14, P.tiandong_hospital[1], 10],
+      [P.tiandong_north[0] - 14, P.tiandong_north[1] + 12, 20],
+      [P.tiandong_north[0] + 16, P.tiandong_north[1] + 18, 18],
     ];
 
     anchors.forEach(([hx, hz, r], idx) => {

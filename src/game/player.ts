@@ -8,7 +8,8 @@ import {
   type PlayerRig,
   type VehicleRig,
 } from './models';
-import { getGroundHeight, HOSPITAL_RESPAWN, isInRiverWater, MAP_BOUNDS, SPAWN_POINT } from './world';
+import { getGroundHeight, HOSPITAL_RESPAWN, isInRiverWater, LANDMARK_POSITIONS, MAP_BOUNDS, SPAWN_POINT } from './world';
+import { sampleTerrainSlopePitch, WATER_LEVEL } from './terrain';
 
 export interface PlayerCallbacks {
   onWipeout: (reason: string) => void;
@@ -22,9 +23,9 @@ const VEHICLE_STATS: Record<
   VehicleType,
   { maxSpeed: number; accel: number; turnRate: number; brake: number; radius: number }
 > = {
-  ebike: { maxSpeed: 20.5, accel: 17.5, turnRate: 2.35, brake: 28, radius: 0.9 },
-  trike: { maxSpeed: 15.8, accel: 11.5, turnRate: 1.6, brake: 20, radius: 1.25 },
-  buffalo: { maxSpeed: 10.5, accel: 8.5, turnRate: 1.95, brake: 18, radius: 1.15 },
+  ebike: { maxSpeed: 23.5, accel: 19.5, turnRate: 2.3, brake: 30, radius: 0.9 },
+  trike: { maxSpeed: 17.5, accel: 12.8, turnRate: 1.6, brake: 22, radius: 1.25 },
+  buffalo: { maxSpeed: 11.5, accel: 9.0, turnRate: 1.95, brake: 18, radius: 1.15 },
 };
 
 export class PlayerController {
@@ -69,10 +70,12 @@ export class PlayerController {
     };
 
     // Initial parked positions near 中心广场, 金穗市场, and 草坪公园
+    const [jmx, jmz] = LANDMARK_POSITIONS.jinsui_market;
+    const [lpx, lpz] = LANDMARK_POSITIONS.lawn_park;
     this.vehiclePositions = {
-      ebike: new THREE.Vector3(SPAWN_POINT.x + 3.2, getGroundHeight(SPAWN_POINT.x + 3.2, SPAWN_POINT.z - 1.5), SPAWN_POINT.z - 1.5),
-      trike: new THREE.Vector3(-12, getGroundHeight(-12, 24), 24),
-      buffalo: new THREE.Vector3(24, getGroundHeight(24, 178), 178),
+      ebike: new THREE.Vector3(SPAWN_POINT.x + 3.4, getGroundHeight(SPAWN_POINT.x + 3.4, SPAWN_POINT.z - 1.5), SPAWN_POINT.z - 1.5),
+      trike: new THREE.Vector3(jmx + 10, getGroundHeight(jmx + 10, jmz + 10), jmz + 10),
+      buffalo: new THREE.Vector3(lpx, getGroundHeight(lpx, lpz - 6), lpz - 6),
     };
     this.vehicleYaws = {
       ebike: Math.PI * 0.9,
@@ -304,12 +307,12 @@ export class PlayerController {
       this.updateOnFoot(dt, input, colliders, speedBuff);
     }
 
-    // Clamp to real TianDong map bounds (bounded south at G80 toll gate, north behind 田东北站)
-    this.position.x = THREE.MathUtils.clamp(this.position.x, MAP_BOUNDS.minX + 12, MAP_BOUNDS.maxX - 12);
-    this.position.z = THREE.MathUtils.clamp(this.position.z, -600, 452);
+    // Clamp to enlarged real TianDong map bounds (south at G80 toll gate, north behind 田东北站)
+    this.position.x = THREE.MathUtils.clamp(this.position.x, MAP_BOUNDS.minX + 18, MAP_BOUNDS.maxX - 18);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, -985, 750);
 
     // Check Youjiang River deep water hazard
-    if (isInRiverWater(this.position.x, this.position.z) && this.position.y < -0.6) {
+    if (isInRiverWater(this.position.x, this.position.z) && this.position.y < WATER_LEVEL + 0.45) {
       this.triggerWipeout('冲进右江洗了个澡，已被捞回田东县人民医院！');
       return;
     }
@@ -437,7 +440,8 @@ export class PlayerController {
       this.wheelieDanger = Math.max(0, this.wheelieDanger - 0.55 * dt);
     }
 
-    const targetPitch = this.wheelieActive ? -0.58 - this.wheelieDanger * 0.22 : 0;
+    const slopePitch = sampleTerrainSlopePitch(this.position.x, this.position.z, this.yaw);
+    const targetPitch = this.wheelieActive ? -0.58 - this.wheelieDanger * 0.22 : slopePitch;
     this.wheeliePitch = THREE.MathUtils.lerp(this.wheeliePitch, targetPitch, Math.min(1, dt * 8));
     rig.tiltGroup.rotation.x = this.wheeliePitch;
 

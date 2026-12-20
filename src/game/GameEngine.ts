@@ -44,11 +44,11 @@ const LIGHTING_PRESETS: Record<
   day: {
     bg: 0x8ecae6,
     fog: 0xb7dce8,
-    fogNear: 120,
-    fogFar: 390,
+    fogNear: 210,
+    fogFar: 760,
     sunColor: 0xfff5de,
     sunInt: 2.05,
-    sunPos: [75, 110, 56],
+    sunPos: [85, 130, 65],
     hemiSky: 0xdff2ff,
     hemiGround: 0x628052,
     hemiInt: 1.05,
@@ -56,11 +56,11 @@ const LIGHTING_PRESETS: Record<
   sunset: {
     bg: 0xf4a261,
     fog: 0xe9a374,
-    fogNear: 105,
-    fogFar: 350,
+    fogNear: 180,
+    fogFar: 680,
     sunColor: 0xffb36b,
     sunInt: 1.75,
-    sunPos: [-95, 38, 42],
+    sunPos: [-110, 48, 52],
     hemiSky: 0xffc899,
     hemiGround: 0x4b4238,
     hemiInt: 0.88,
@@ -68,11 +68,11 @@ const LIGHTING_PRESETS: Record<
   night: {
     bg: 0x162638,
     fog: 0x18283b,
-    fogNear: 90,
-    fogFar: 320,
+    fogNear: 160,
+    fogFar: 600,
     sunColor: 0xaac6f0,
     sunInt: 0.92,
-    sunPos: [-55, 85, -45],
+    sunPos: [-65, 100, -55],
     hemiSky: 0x456a96,
     hemiGround: 0x263327,
     hemiInt: 0.88,
@@ -128,7 +128,7 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 680);
+    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 1150);
 
     this.hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x628052, 1.05);
     this.scene.add(this.hemiLight);
@@ -410,14 +410,14 @@ export class GameEngine {
 
   private getCurrentZoneName(): string {
     const nearest = findNearestLandmark(this.player.position.x, this.player.position.z);
-    if (nearest && nearest.dist <= nearest.landmark.radius + 8) {
+    if (nearest && nearest.dist <= nearest.landmark.radius + 10) {
       return nearest.landmark.shortName;
     }
-    const roadName = findNearestRoadName(this.player.position.x, this.player.position.z, 18);
+    const roadName = findNearestRoadName(this.player.position.x, this.player.position.z, 24);
     if (roadName) return roadName;
     const z = this.player.position.z;
-    if (z < -420) return '金芒大道北段';
-    if (z > 420) return 'G80 田东收费站';
+    if (z < -680) return '金芒大道北段';
+    if (z > 680) return 'G80 田东收费站';
     return '平马镇主城区';
   }
 

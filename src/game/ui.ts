@@ -503,7 +503,7 @@ export class GameUI {
   private drawMinimap(state: HudState): void {
     const ctx = this.minimapCtx;
     const size = this.minimapCanvas.width;
-    const halfSpan = 210; // Show ~420m real street neighborhood around player
+    const halfSpan = 340; // Show ~680m real street neighborhood around player
     const scale = size / (halfSpan * 2);
     const toMapX = (wx: number) => (wx - state.playerX) * scale + size / 2;
     const toMapY = (wz: number) => (wz - state.playerZ) * scale + size / 2;
