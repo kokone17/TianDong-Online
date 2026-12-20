@@ -2,6 +2,8 @@
 
 参考《网上南宁（南宁 Online）》轻量 Low-Poly Web 3D 开放世界路线制作的 **田东县平马镇** 3D 休闲整活游戏 MVP（浏览器即开即玩，免安装客户端）。
 
+- **在线试玩（PC / 手机）**：https://kokone17.github.io/TianDong-Online/
+
 ## 技术栈
 - **Vite + TypeScript + Three.js**（纯程序化 Low-Poly 模型与 Canvas 贴图，零外部资源依赖）
 - **Web Audio API** 程序化音效（电驴双响喇叭、三马仔低音喇叭、水牛哞叫、翘头/翻车/落水/吃粉/钓鱼音效）
