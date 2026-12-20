@@ -1,6 +1,6 @@
 import type { FoodItem, HudState, VehicleType } from './types';
 import { FOOD_MENU, VEHICLE_SHOP } from './types';
-import { WORLD_HALF_SIZE } from './world';
+import { RIVER_POINTS, ROADS } from './data/tiandongMapData';
 
 export interface UiCallbacks {
   onStartGame: () => void;
@@ -120,7 +120,7 @@ export class GameUI {
             </div>
             <div class="td-stat" title="已打卡地标">
               <span class="td-stat-icon">📍</span>
-              <span class="td-num" id="td-landmarks">0/6</span>
+              <span class="td-num" id="td-landmarks">0/9</span>
             </div>
           </div>
           <div class="td-tool-row">
@@ -503,43 +503,59 @@ export class GameUI {
   private drawMinimap(state: HudState): void {
     const ctx = this.minimapCtx;
     const size = this.minimapCanvas.width;
-    const scale = size / (WORLD_HALF_SIZE * 2);
-    const toMap = (v: number) => (v + WORLD_HALF_SIZE) * scale;
+    const halfSpan = 210; // Show ~420m real street neighborhood around player
+    const scale = size / (halfSpan * 2);
+    const toMapX = (wx: number) => (wx - state.playerX) * scale + size / 2;
+    const toMapY = (wz: number) => (wz - state.playerZ) * scale + size / 2;
 
     ctx.clearRect(0, 0, size, size);
-    // Grass base
-    ctx.fillStyle = '#243a2d';
+    ctx.fillStyle = '#203328';
     ctx.fillRect(0, 0, size, size);
 
-    // Youjiang River band (Z: 82..148)
-    ctx.fillStyle = '#247f86';
-    ctx.fillRect(0, toMap(82), size, (148 - 82) * scale);
-
-    // Roads
-    ctx.strokeStyle = '#626c75';
-    ctx.lineWidth = 4;
+    // Real Youjiang River curve
+    ctx.strokeStyle = '#268d96';
+    ctx.lineWidth = Math.max(8, 34 * scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    // E-W: 芒果大道, 滨江路, 北环路
-    for (const rz of [0, 68, -70]) {
-      ctx.moveTo(toMap(-86), toMap(rz));
-      ctx.lineTo(toMap(86), toMap(rz));
-    }
-    // N-S: 庆平路, 西环路, 东环路
-    for (const rx of [0, -76, 76]) {
-      ctx.moveTo(toMap(rx), toMap(-74));
-      ctx.lineTo(toMap(rx), toMap(74));
-    }
-    // Bridge
-    ctx.moveTo(toMap(-34), toMap(70));
-    ctx.lineTo(toMap(-34), toMap(152));
+    RIVER_POINTS.forEach(([rx, rz], i) => {
+      if (i === 0) ctx.moveTo(toMapX(rx), toMapY(rz));
+      else ctx.lineTo(toMapX(rx), toMapY(rz));
+    });
     ctx.stroke();
 
-    // Landmarks
-    state.minimapMarkers.forEach((m) => {
-      const mx = toMap(m.x);
-      const my = toMap(m.z);
+    // Real OpenStreetMap road network
+    ROADS.forEach((road) => {
+      ctx.strokeStyle =
+        road.tier === 'trunk'
+          ? '#d9a441'
+          : road.tier === 'primary'
+            ? '#9aa5b1'
+            : road.tier === 'secondary'
+              ? '#7b8794'
+              : '#52606d';
+      ctx.lineWidth = Math.max(1.2, road.width * scale * 0.9);
       ctx.beginPath();
-      ctx.arc(mx, my, m.isDeliveryTarget ? 6 : 4, 0, Math.PI * 2);
+      road.points.forEach(([rx, rz], i) => {
+        if (i === 0) ctx.moveTo(toMapX(rx), toMapY(rz));
+        else ctx.lineTo(toMapX(rx), toMapY(rz));
+      });
+      ctx.stroke();
+    });
+
+    // Landmark pins (clamped to rim if far away like 田东北站 / G80收费站)
+    state.minimapMarkers.forEach((m) => {
+      let mx = toMapX(m.x);
+      let my = toMapY(m.z);
+      const pad = 7;
+      const clamped = mx < pad || mx > size - pad || my < pad || my > size - pad;
+      if (clamped && !m.isDeliveryTarget) return;
+      if (clamped) {
+        mx = Math.max(pad, Math.min(size - pad, mx));
+        my = Math.max(pad, Math.min(size - pad, my));
+      }
+      ctx.beginPath();
+      ctx.arc(mx, my, m.isDeliveryTarget ? 5.5 : 3.8, 0, Math.PI * 2);
       ctx.fillStyle = m.isDeliveryTarget ? '#ffd026' : m.visited ? '#6ee7b7' : m.color;
       ctx.fill();
       ctx.strokeStyle = '#0f172a';
@@ -547,17 +563,15 @@ export class GameUI {
       ctx.stroke();
     });
 
-    // Player arrow
-    const px = toMap(state.playerX);
-    const py = toMap(state.playerZ);
+    // Player arrow at center
     ctx.save();
-    ctx.translate(px, py);
+    ctx.translate(size / 2, size / 2);
     ctx.rotate(-state.playerYaw + Math.PI);
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(4.5, 5);
+    ctx.moveTo(0, -6.5);
+    ctx.lineTo(4.8, 5);
     ctx.lineTo(0, 2.5);
-    ctx.lineTo(-4.5, 5);
+    ctx.lineTo(-4.8, 5);
     ctx.closePath();
     ctx.fillStyle = '#ffffff';
     ctx.fill();

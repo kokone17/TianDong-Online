@@ -8,7 +8,7 @@ import {
   type PlayerRig,
   type VehicleRig,
 } from './models';
-import { getGroundHeight, HOSPITAL_RESPAWN, isInDeepWater, WORLD_HALF_SIZE } from './world';
+import { getGroundHeight, HOSPITAL_RESPAWN, isInRiverWater, MAP_BOUNDS, SPAWN_POINT } from './world';
 
 export interface PlayerCallbacks {
   onWipeout: (reason: string) => void;
@@ -22,9 +22,9 @@ const VEHICLE_STATS: Record<
   VehicleType,
   { maxSpeed: number; accel: number; turnRate: number; brake: number; radius: number }
 > = {
-  ebike: { maxSpeed: 16.5, accel: 14.5, turnRate: 2.35, brake: 24, radius: 0.9 },
-  trike: { maxSpeed: 13.0, accel: 9.8, turnRate: 1.55, brake: 18, radius: 1.25 },
-  buffalo: { maxSpeed: 8.6, accel: 7.5, turnRate: 1.9, brake: 16, radius: 1.15 },
+  ebike: { maxSpeed: 20.5, accel: 17.5, turnRate: 2.35, brake: 28, radius: 0.9 },
+  trike: { maxSpeed: 15.8, accel: 11.5, turnRate: 1.6, brake: 20, radius: 1.25 },
+  buffalo: { maxSpeed: 10.5, accel: 8.5, turnRate: 1.95, brake: 18, radius: 1.15 },
 };
 
 export class PlayerController {
@@ -34,7 +34,7 @@ export class PlayerController {
   readonly vehiclePositions: Record<VehicleType, THREE.Vector3>;
   readonly vehicleYaws: Record<VehicleType, number>;
 
-  position = new THREE.Vector3(0, 0, -4);
+  position = new THREE.Vector3(SPAWN_POINT.x, getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z), SPAWN_POINT.z);
   velocityY = 0;
   yaw = Math.PI; // Face toward Mango Culture Plaza sculpture at spawn
   speed = 0;
@@ -68,11 +68,11 @@ export class PlayerController {
       buffalo: createBuffaloMesh(),
     };
 
-    // Initial parked positions near Mango Culture Plaza
+    // Initial parked positions near 中心广场, 金穗市场, and 草坪公园
     this.vehiclePositions = {
-      ebike: new THREE.Vector3(3.6, 0, -5.2),
-      trike: new THREE.Vector3(46, 0, -39),
-      buffalo: new THREE.Vector3(-12, 0, -24),
+      ebike: new THREE.Vector3(SPAWN_POINT.x + 3.2, getGroundHeight(SPAWN_POINT.x + 3.2, SPAWN_POINT.z - 1.5), SPAWN_POINT.z - 1.5),
+      trike: new THREE.Vector3(-12, getGroundHeight(-12, 24), 24),
+      buffalo: new THREE.Vector3(24, getGroundHeight(24, 178), 178),
     };
     this.vehicleYaws = {
       ebike: Math.PI * 0.9,
@@ -220,9 +220,11 @@ export class PlayerController {
       this.vehicleYaws[vt] = this.yaw;
       this.vehicles[vt].tiltGroup.rotation.set(0, 0, 0);
     } else {
-      // Bring e-bike near hospital so player isn't stranded
-      this.vehiclePositions.ebike.set(HOSPITAL_RESPAWN.x - 3, 0, HOSPITAL_RESPAWN.z + 2.5);
-      this.vehicleYaws.ebike = -Math.PI / 2;
+      // Bring e-bike near hospital doorway so player isn't stranded
+      const ex = HOSPITAL_RESPAWN.x + 3.2;
+      const ez = HOSPITAL_RESPAWN.z + 2.5;
+      this.vehiclePositions.ebike.set(ex, getGroundHeight(ex, ez), ez);
+      this.vehicleYaws.ebike = Math.PI / 2;
       this.vehicles.ebike.tiltGroup.rotation.set(0, 0, 0);
     }
 
@@ -302,12 +304,12 @@ export class PlayerController {
       this.updateOnFoot(dt, input, colliders, speedBuff);
     }
 
-    // Clamp to town bounds
-    this.position.x = THREE.MathUtils.clamp(this.position.x, -WORLD_HALF_SIZE, WORLD_HALF_SIZE);
-    this.position.z = THREE.MathUtils.clamp(this.position.z, -WORLD_HALF_SIZE, WORLD_HALF_SIZE);
+    // Clamp to real TianDong map bounds (bounded south at G80 toll gate, north behind 田东北站)
+    this.position.x = THREE.MathUtils.clamp(this.position.x, MAP_BOUNDS.minX + 12, MAP_BOUNDS.maxX - 12);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, -600, 452);
 
     // Check Youjiang River deep water hazard
-    if (isInDeepWater(this.position.x, this.position.z) && this.position.y < 0.2) {
+    if (isInRiverWater(this.position.x, this.position.z) && this.position.y < -0.6) {
       this.triggerWipeout('冲进右江洗了个澡，已被捞回田东县人民医院！');
       return;
     }

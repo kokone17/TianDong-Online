@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import type { SpeechBubble } from './types';
 import { createNpcMesh, createTrafficCarMesh } from './models';
+import { ROADS } from './data/tiandongMapData';
+import { getGroundHeight } from './terrain';
 
 interface TrafficCar {
   mesh: THREE.Group;
-  axis: 'x' | 'z';
-  laneCoord: number;
-  pos: number;
-  minPos: number;
-  maxPos: number;
-  dir: 1 | -1;
+  points: [number, number][];
+  segIdx: number;
+  segDist: number;
   speed: number;
+  laneOffset: number;
 }
 
 interface Pedestrian {
@@ -30,16 +30,16 @@ interface Pedestrian {
 }
 
 const DIALECT_LINES = [
-  '友仔，切芒果啵？',
-  '克庆平路嗦碗卷筒粉先！',
-  '电驴莫翘太高喂，等下进县医院！',
-  '今年桂七甜过初恋！',
-  '傍晚吹右江晚风最爽了～',
-  '三马仔拉芒果稳得很！',
-  '搞两杯桂西酸嘢解解腻！',
-  '前面右江大桥拍照靓！',
-  '慢点开哦，莫撞着老表啦！',
-  '平马夜市灯亮起来咯！',
+  '友仔，切金穗市场买芒果啵？',
+  '走金芒大道一路向北就是田东北站咯！',
+  '田东旧站停客运啦，现在光跑货运车皮～',
+  '晚上克烧烤城嗦碗卷筒粉先！',
+  '电驴莫翘太高喂，等下送你回庆平路县医院！',
+  '今年桂七香芒甜过初恋！',
+  '往南开到底就是 G80 田东收费站啦！',
+  '傍晚吹右江平马码头晚风最爽了～',
+  '经正书院就在南华公园隔壁，顺路打个卡！',
+  '中心广场热闹得很，慢点开莫撞着老表！',
 ];
 
 export class TrafficSystem {
@@ -48,58 +48,53 @@ export class TrafficSystem {
   private readonly projVec = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
-    // Ambient cars looping along main avenues
     const carColors = [0xe63946, 0xf4a261, 0x2a9d8f, 0x457b9d, 0xf1f5f9, 0xffc83d];
-    const carDefs: Array<{ axis: 'x' | 'z'; lane: number; start: number; dir: 1 | -1; speed: number }> = [
-      { axis: 'x', lane: 3.0, start: -40, dir: 1, speed: 9.5 },
-      { axis: 'x', lane: -3.0, start: 48, dir: -1, speed: 10.2 },
-      { axis: 'x', lane: 70.6, start: -52, dir: 1, speed: 8.6 },
-      { axis: 'x', lane: 65.4, start: 42, dir: -1, speed: 9.0 },
-      { axis: 'x', lane: -67.6, start: -10, dir: 1, speed: 9.8 },
-      { axis: 'x', lane: -72.4, start: 30, dir: -1, speed: 9.2 },
-      { axis: 'z', lane: 78.2, start: -30, dir: 1, speed: 8.8 },
-      { axis: 'z', lane: -78.2, start: 30, dir: -1, speed: 8.4 },
-    ];
+    const routeKeywords = ['金芒大道（北站连接线）', '东宁大道', '庆平路', '恩隆大道', '人民路', '横山大道'];
 
-    carDefs.forEach((d, idx) => {
-      const mesh = createTrafficCarMesh(carColors[idx % carColors.length]);
-      scene.add(mesh);
-      const car: TrafficCar = {
-        mesh,
-        axis: d.axis,
-        laneCoord: d.lane,
-        pos: d.start,
-        minPos: d.axis === 'x' ? -78 : -68,
-        maxPos: d.axis === 'x' ? 78 : 68,
-        dir: d.dir,
-        speed: d.speed,
-      };
-      this.placeCar(car);
-      this.cars.push(car);
-    });
+    let carIdx = 0;
+    for (const kw of routeKeywords) {
+      const road = ROADS.find((r) => r.name.includes(kw) && r.points.length >= 2);
+      if (!road) continue;
+      for (const dir of [1, -1] as const) {
+        const pts = dir === 1 ? road.points : [...road.points].reverse();
+        const mesh = createTrafficCarMesh(carColors[carIdx % carColors.length]);
+        scene.add(mesh);
+        const car: TrafficCar = {
+          mesh,
+          points: pts,
+          segIdx: Math.floor(Math.random() * Math.max(1, pts.length - 1)),
+          segDist: 0,
+          speed: 9.2 + (carIdx % 3) * 1.4,
+          laneOffset: 2.2,
+        };
+        this.placeCar(car);
+        this.cars.push(car);
+        carIdx++;
+      }
+    }
 
-    // Strolling TianDong residents around plazas & market
+    // Strolling residents anchored at authentic TianDong landmarks
     const shirtColors = [0xff6b6b, 0x4ecdc4, 0xffd166, 0x5c8df6, 0xa8dadc, 0xf29f05, 0x90be6d];
     const anchors: Array<[number, number, number]> = [
-      [0, -24, 12],
-      [6, -20, 10],
-      [-7, -26, 10],
-      [-44, 30, 10],
-      [-44, 24, 8],
-      [-40, 35, 7],
-      [56, -42, 8],
-      [52, -46, 8],
-      [-56, -42, 8],
-      [-50, -45, 7],
-      [18, 79, 5],
-      [16, 85, 4],
-      [56, 28, 7],
-      [-14, 12, 8],
+      [33, 146, 12],    // 中心广场
+      [25, 130, 10],    // 中心广场
+      [42, 138, 10],    // 中心广场
+      [22, 102, 10],    // 广场街
+      [-4, 48, 12],     // 田东商都
+      [-24, 24, 9],     // 金穗市场
+      [-138, 66, 10],   // 经正书院
+      [-107, 54, 10],   // 南华公园
+      [23, -235, 11],   // 烧烤城
+      [16, -190, 9],    // 汽车客运站
+      [-138, 176, 6],   // 平马码头
+      [-39, 172, 8],    // 县医院
+      [198, -568, 16],  // 田东北站站前广场
+      [212, -578, 14],  // 田东北站站前广场
     ];
 
     anchors.forEach(([hx, hz, r], idx) => {
       const npc = createNpcMesh(shirtColors[idx % shirtColors.length]);
-      npc.root.position.set(hx, 0, hz);
+      npc.root.position.set(hx, getGroundHeight(hx, hz), hz);
       scene.add(npc.root);
       this.peds.push({
         mesh: npc.root,
@@ -120,13 +115,18 @@ export class TrafficSystem {
   }
 
   private placeCar(car: TrafficCar): void {
-    if (car.axis === 'x') {
-      car.mesh.position.set(car.pos, 0.04, car.laneCoord);
-      car.mesh.rotation.y = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    } else {
-      car.mesh.position.set(car.laneCoord, 0.04, car.pos);
-      car.mesh.rotation.y = car.dir > 0 ? 0 : Math.PI;
-    }
+    const p1 = car.points[car.segIdx];
+    const p2 = car.points[(car.segIdx + 1) % car.points.length];
+    const dx = p2[0] - p1[0];
+    const dz = p2[1] - p1[1];
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const t = Math.min(1, car.segDist / len);
+    const nx = -dz / len;
+    const nz = dx / len;
+    const cx = p1[0] + dx * t + nx * car.laneOffset;
+    const cz = p1[1] + dz * t + nz * car.laneOffset;
+    car.mesh.position.set(cx, getGroundHeight(cx, cz) + 0.14, cz);
+    car.mesh.rotation.y = Math.atan2(dx, dz);
   }
 
   update(
@@ -138,21 +138,28 @@ export class TrafficSystem {
     onHitCar: (severity: 'bump' | 'wipeout') => void,
   ): void {
     for (const car of this.cars) {
-      car.pos += car.dir * car.speed * dt;
-      if (car.pos > car.maxPos) car.pos = car.minPos;
-      if (car.pos < car.minPos) car.pos = car.maxPos;
+      const p1 = car.points[car.segIdx];
+      const p2 = car.points[(car.segIdx + 1) % car.points.length];
+      const len = Math.max(0.1, Math.hypot(p2[0] - p1[0], p2[1] - p1[1]));
+      car.segDist += car.speed * dt;
+      if (car.segDist >= len) {
+        car.segDist = 0;
+        car.segIdx++;
+        if (car.segIdx >= car.points.length - 1) {
+          car.points = [...car.points].reverse();
+          car.segIdx = 0;
+        }
+      }
       this.placeCar(car);
 
-      // Collision check against player
       const dx = playerPos.x - car.mesh.position.x;
       const dz = playerPos.z - car.mesh.position.z;
       const distSq = dx * dx + dz * dz;
-      const hitRadius = isRiding ? 2.1 : 1.7;
-      if (distSq < hitRadius * hitRadius && playerPos.y < 1.8) {
-        if (!isBuffalo && Math.abs(playerSpeed) > 8.5) {
+      const hitRadius = isRiding ? 2.2 : 1.7;
+      if (distSq < hitRadius * hitRadius && Math.abs(playerPos.y - car.mesh.position.y) < 2.2) {
+        if (!isBuffalo && Math.abs(playerSpeed) > 9.5) {
           onHitCar('wipeout');
         } else {
-          // Gently push player aside
           const dist = Math.max(0.1, Math.sqrt(distSq));
           playerPos.x += (dx / dist) * 1.1;
           playerPos.z += (dz / dist) * 1.1;
@@ -171,7 +178,7 @@ export class TrafficSystem {
       } else {
         p.x += (dx / dist) * p.speed * dt;
         p.z += (dz / dist) * p.speed * dt;
-        p.mesh.position.set(p.x, p.homeZ > 80 ? 0.42 : 0, p.z);
+        p.mesh.position.set(p.x, getGroundHeight(p.x, p.z), p.z);
         p.mesh.rotation.y = Math.atan2(dx, dz);
         p.phase += dt * 6;
         const sw = Math.sin(p.phase) * 0.45;
@@ -191,8 +198,8 @@ export class TrafficSystem {
     for (let i = 0; i < this.peds.length; i++) {
       const p = this.peds[i];
       const dist = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
-      if (dist > 14) continue;
-      this.projVec.set(p.x, (p.homeZ > 80 ? 0.42 : 0) + 2.35, p.z);
+      if (dist > 15) continue;
+      this.projVec.set(p.x, getGroundHeight(p.x, p.z) + 2.35, p.z);
       this.projVec.project(camera);
       if (this.projVec.z > 1) continue;
       const sx = (this.projVec.x * 0.5 + 0.5) * width;
@@ -205,7 +212,7 @@ export class TrafficSystem {
         screenY: sy,
         visible: true,
       });
-      if (out.length >= 2) break; // Keep HUD clean
+      if (out.length >= 2) break;
     }
     return out;
   }

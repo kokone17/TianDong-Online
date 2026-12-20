@@ -6,8 +6,8 @@ function pseudoNoise(t: number, seed: number): number {
 }
 
 export class CameraRig {
-  private currentPos = new THREE.Vector3(0, 12, 16);
-  private currentLook = new THREE.Vector3(0, 3, -24);
+  private currentPos = new THREE.Vector3(33, 14, 178);
+  private currentLook = new THREE.Vector3(33, 4.5, 136);
   private yawOffset = 0;
   private pitchOffset = 0.22;
   private trauma = 0;
@@ -26,8 +26,8 @@ export class CameraRig {
 
   updateTitleOrbit(dt: number, camera: THREE.PerspectiveCamera): void {
     this.titleAngle += dt * 0.16;
-    const radius = 26;
-    const center = new THREE.Vector3(0, 4.2, -24);
+    const radius = 32;
+    const center = new THREE.Vector3(33, 4.6, 136);
     const desiredPos = new THREE.Vector3(
       center.x + Math.sin(this.titleAngle) * radius,
       11.5 + Math.sin(this.titleAngle * 0.7) * 1.4,

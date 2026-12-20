@@ -5,12 +5,13 @@ import { LANDMARKS } from './world';
 const CARGO_NAMES = ['桂七香芒礼盒', '台农1号鲜果筐', '金煌大芒急单', '平马冰镇芒果汁'];
 
 export function createRandomDelivery(): DeliveryMission {
-  const dropoffs = LANDMARKS.filter((l) => l.hasDeliveryDropoff);
+  const origin = LANDMARKS.find((l) => l.hasDeliveryPickup) ?? LANDMARKS[0];
+  const dropoffs = LANDMARKS.filter((l) => l.hasDeliveryDropoff && l.id !== origin.id);
   const target = dropoffs[Math.floor(Math.random() * dropoffs.length)];
   const cargoName = CARGO_NAMES[Math.floor(Math.random() * CARGO_NAMES.length)];
-  const dist = Math.hypot(target.x - 56, target.z - -48);
-  const reward = Math.round(80 + dist * 0.45);
-  const maxTime = 55;
+  const dist = Math.hypot(target.x - origin.x, target.z - origin.z);
+  const reward = Math.round(75 + dist * 0.28);
+  const maxTime = Math.round(45 + dist * 0.14);
   return {
     cargoName,
     targetId: target.id,

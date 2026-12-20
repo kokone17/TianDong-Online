@@ -201,3 +201,130 @@ export function createWaterTexture(): THREE.CanvasTexture {
   }
   return finalizeColorTexture(c, 12, 4);
 }
+
+export function createArcadeFacadeTexture(baseHex: string, shopTitle?: string): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle stucco vertical strips
+  ctx.fillStyle = 'rgba(0,0,0,0.05)';
+  for (let x = 0; x < 256; x += 64) ctx.fillRect(x, 0, 4, 256);
+
+  // Guangxi 骑楼 arched upper windows
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      const wx = 26 + col * 76;
+      const wy = 24 + row * 64;
+      ctx.fillStyle = '#2a3d4c';
+      ctx.fillRect(wx, wy + 10, 44, 34);
+      ctx.beginPath();
+      ctx.arc(wx + 22, wy + 10, 22, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,245,220,0.75)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(wx, wy + 10, 44, 34);
+    }
+  }
+
+  // Ground-floor dark colonnade arches
+  ctx.fillStyle = '#21272c';
+  for (let col = 0; col < 3; col++) {
+    const ax = 20 + col * 78;
+    ctx.fillRect(ax, 178, 56, 78);
+    ctx.beginPath();
+    ctx.arc(ax + 28, 178, 28, Math.PI, 0);
+    ctx.fill();
+  }
+
+  // Signboard band
+  ctx.fillStyle = '#b9382c';
+  ctx.fillRect(8, 152, 240, 24);
+  if (shopTitle) {
+    ctx.fillStyle = '#ffe58f';
+    ctx.font = '800 16px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(shopTitle, 128, 165);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createCommercialFacadeTexture(baseHex: string, title?: string): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Curtain wall glass bands
+  for (let row = 0; row < 4; row++) {
+    const wy = 18 + row * 46;
+    ctx.fillStyle = '#2b5470';
+    ctx.fillRect(14, wy, 228, 30);
+    ctx.fillStyle = 'rgba(175, 228, 255, 0.28)';
+    for (let x = 20; x < 236; x += 38) {
+      ctx.fillRect(x, wy + 2, 16, 26);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, wy, 228, 30);
+  }
+
+  // Ground mall entrance
+  ctx.fillStyle = '#1e2b33';
+  ctx.fillRect(16, 206, 224, 50);
+  ctx.fillStyle = '#f5b82e';
+  ctx.fillRect(12, 198, 232, 12);
+  if (title) {
+    ctx.fillStyle = '#1f1907';
+    ctx.font = '900 12px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 128, 205);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createOldStationFacadeTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#c8c1ae';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Weathering streaks
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(92, 84, 68, 0.16)' : 'rgba(140, 128, 102, 0.1)';
+    ctx.fillRect(Math.random() * 256, 0, 3 + Math.random() * 8, 256);
+  }
+
+  // Retro green dado strip
+  ctx.fillStyle = '#4e6354';
+  ctx.fillRect(0, 190, 256, 66);
+
+  // Vintage multi-pane windows
+  for (let col = 0; col < 4; col++) {
+    const wx = 18 + col * 58;
+    ctx.fillStyle = '#364147';
+    ctx.fillRect(wx, 72, 38, 62);
+    ctx.strokeStyle = '#7e7868';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(wx, 72, 38, 62);
+    ctx.beginPath();
+    ctx.moveTo(wx + 19, 72);
+    ctx.lineTo(wx + 19, 134);
+    ctx.moveTo(wx, 103);
+    ctx.lineTo(wx + 38, 103);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

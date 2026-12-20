@@ -16,6 +16,7 @@ import { VEHICLE_SHOP } from './types';
 import { loadSaveData, saveGameData } from './storage';
 import { SoundSystem } from './audio';
 import { buildWorld, LANDMARKS, type WorldRefs } from './world';
+import { findNearestRoadName } from './terrain';
 import { PlayerController } from './player';
 import { TrafficSystem } from './traffic';
 import { CameraRig } from './camera';
@@ -43,11 +44,11 @@ const LIGHTING_PRESETS: Record<
   day: {
     bg: 0x8ecae6,
     fog: 0xb7dce8,
-    fogNear: 72,
-    fogFar: 230,
+    fogNear: 120,
+    fogFar: 390,
     sunColor: 0xfff5de,
     sunInt: 2.05,
-    sunPos: [65, 95, 48],
+    sunPos: [75, 110, 56],
     hemiSky: 0xdff2ff,
     hemiGround: 0x628052,
     hemiInt: 1.05,
@@ -55,23 +56,23 @@ const LIGHTING_PRESETS: Record<
   sunset: {
     bg: 0xf4a261,
     fog: 0xe9a374,
-    fogNear: 60,
-    fogFar: 215,
+    fogNear: 105,
+    fogFar: 350,
     sunColor: 0xffb36b,
     sunInt: 1.75,
-    sunPos: [-90, 32, 35],
+    sunPos: [-95, 38, 42],
     hemiSky: 0xffc899,
     hemiGround: 0x4b4238,
-    hemiInt: 0.85,
+    hemiInt: 0.88,
   },
   night: {
     bg: 0x162638,
     fog: 0x18283b,
-    fogNear: 52,
-    fogFar: 198,
+    fogNear: 90,
+    fogFar: 320,
     sunColor: 0xaac6f0,
     sunInt: 0.92,
-    sunPos: [-45, 75, -40],
+    sunPos: [-55, 85, -45],
     hemiSky: 0x456a96,
     hemiGround: 0x263327,
     hemiInt: 0.88,
@@ -114,6 +115,8 @@ export class GameEngine {
 
   constructor(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
     this.save = loadSaveData();
+    const validIds = new Set(LANDMARKS.map((l) => l.id));
+    this.save.visitedLandmarks = this.save.visitedLandmarks.filter((id) => validIds.has(id));
     this.showTouchControls = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -125,7 +128,7 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 420);
+    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 680);
 
     this.hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x628052, 1.05);
     this.scene.add(this.hemiLight);
@@ -136,12 +139,13 @@ export class GameEngine {
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 260;
-    this.sunLight.shadow.camera.left = -95;
-    this.sunLight.shadow.camera.right = 95;
-    this.sunLight.shadow.camera.top = 95;
-    this.sunLight.shadow.camera.bottom = -95;
+    this.sunLight.shadow.camera.left = -110;
+    this.sunLight.shadow.camera.right = 110;
+    this.sunLight.shadow.camera.top = 110;
+    this.sunLight.shadow.camera.bottom = -110;
     this.sunLight.shadow.bias = -0.0008;
     this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
 
     this.world = buildWorld();
     this.scene.add(this.world.group);
@@ -409,14 +413,12 @@ export class GameEngine {
     if (nearest && nearest.dist <= nearest.landmark.radius + 8) {
       return nearest.landmark.shortName;
     }
+    const roadName = findNearestRoadName(this.player.position.x, this.player.position.z, 18);
+    if (roadName) return roadName;
     const z = this.player.position.z;
-    const x = this.player.position.x;
-    if (z > 82 && Math.abs(x + 34) <= 7) return '右江大桥';
-    if (z > 148) return '右江南岸';
-    if (Math.abs(z) < 8) return '芒果大道';
-    if (Math.abs(x) < 8) return '庆平路';
-    if (z > 58 && z < 80) return '滨江路';
-    return '平马镇街区';
+    if (z < -420) return '金芒大道北段';
+    if (z > 420) return 'G80 田东收费站';
+    return '平马镇主城区';
   }
 
   private loop = (now: number): void => {
@@ -518,6 +520,11 @@ export class GameEngine {
       if (Math.abs(input.pointerDragDeltaX) > 0 || Math.abs(input.pointerDragDeltaY) > 0) {
         this.cameraRig.applyPointerDrag(input.pointerDragDeltaX, input.pointerDragDeltaY);
       }
+
+      // Keep directional shadow frustum tracking player across the full real-scale urban map
+      const sp = LIGHTING_PRESETS[this.timeOfDay].sunPos;
+      this.sunLight.position.set(this.player.position.x + sp[0], sp[1], this.player.position.z + sp[2]);
+      this.sunLight.target.position.copy(this.player.position);
 
       this.cameraRig.updateFollow(
         rawDt,

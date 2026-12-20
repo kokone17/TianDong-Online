@@ -352,11 +352,11 @@ kbd {
 /* ── Center-Top Toast ─────────────────────────────────────────────── */
 .td-toast {
   position: fixed;
-  top: max(18px, env(safe-area-inset-top));
+  top: max(76px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  max-width: min(440px, 82vw);
-  padding: 10px 18px;
+  max-width: min(380px, 54vw);
+  padding: 9px 16px;
   border-radius: 8px;
   background: var(--td-bg-panel);
   border: 1px solid var(--td-gold);
